@@ -1,0 +1,19 @@
+{
+  "name": "bs-creator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Интерактивный конструктор алгоритмов из блок-схем",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test tests/model.test.mjs tests/layout.test.mjs",
+    "test:dom": "node --test tests/dom.smoke.mjs",
+    "test:e2e": "TMPDIR=\"$PWD/.tmp\" PLAYWRIGHT_BROWSERS_PATH=\"$PWD/.browsers\" node --test tests/e2e.test.mjs",
+    "test:all": "npm run test && npm run test:dom && npm run test:e2e",
+    "icons": "TMPDIR=\"$PWD/.tmp\" PLAYWRIGHT_BROWSERS_PATH=\"$PWD/.browsers\" node scripts/make-icons.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.0"
+  }
+}

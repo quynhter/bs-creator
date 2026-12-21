@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="app.title">bs-creator — конструктор алгоритмов из блок-схем</title>
+<meta name="theme-color" content="#2878d0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7' r='4' fill='none' stroke='%232878d0' stroke-width='2'/%3E%3Ccircle cx='12' cy='19' r='4' fill='none' stroke='%232878d0' stroke-width='2'/%3E%3Cpath d='M12 11v4' stroke='%232878d0' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="app-header" id="appHeader">
+  <div class="header-left">
+    <button class="icon-btn" id="btnTemplates" title="Шаблоны" data-i18n-title="header.templates" aria-label="Открыть список шаблонов схем" data-i18n-aria="header.templatesAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 3h8v8H3V3zm10 0h8v5h-8V3zM3 13h8v8H3v-8zm10-3h8v11h-8V10z"/></svg>
+    </button>
+    <button class="icon-btn" id="btnImport" title="Импорт" data-i18n-title="header.import" aria-label="Импорт схемы из файла" data-i18n-aria="header.importAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M5 9.98V19.98H19V9.98H15V7.98H21V21.98H3V7.98H9V9.98H5Z"/><path d="M13 2H11V14.05L8.46 11.52L7.05 12.93L12 17.88L16.95 12.93L15.54 11.52L13 14.05V2Z"/></svg>
+    </button>
+    <button class="icon-btn" id="btnExport" title="Экспорт" data-i18n-title="header.export" aria-label="Экспорт схемы в файл или изображение" data-i18n-aria="header.exportAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16.95 5.97L15.54 7.38L13 4.85V17.04H11V4.85L8.46 7.38L7.05 5.97L12 1.02L16.95 5.97Z"/><path d="M5 20.98V10.98H9V8.98H3V22.98H21V8.98H15V10.98H19V20.98H5Z"/></svg>
+    </button>
+    <button class="icon-btn" id="btnPrint" title="Печать" data-i18n-title="header.print" aria-label="Печать схемы" data-i18n-aria="header.printAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 4H16V6H8V4ZM18 6H22V18H18V22H6V18H2V6H6V2H18V6ZM20 16H18V14H6V16H4V8H20V16ZM8 16H16V20H8V16ZM8 10H6V12H8V10Z"/></svg>
+    </button>
+    <button class="icon-btn history-btn" id="btnUndo" title="Назад (Ctrl+Z)" data-i18n-title="header.undoTitle" aria-label="Отменить последнее действие" data-i18n-aria="header.undoAria" disabled>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-1"/></svg>
+    </button>
+    <button class="icon-btn history-btn" id="btnRedo" title="Вперёд (Ctrl+Y)" data-i18n-title="header.redoTitle" aria-label="Повторить последнее действие" data-i18n-aria="header.redoAria" disabled>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0 0 14h1"/></svg>
+    </button>
+    <button class="icon-btn clear-btn" id="btnClear" title="Очистить схему" data-i18n-title="header.clearTitle" aria-label="Очистить схему" data-i18n-aria="header.clearAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+    </button>
+    <input type="file" id="fileImport" accept=".json,application/json" hidden>
+  </div>
+
+  <div class="header-center">
+    <input id="docTitle" class="ghost-title" type="text" placeholder="Название" data-i18n-placeholder="header.titlePlaceholder" spellcheck="false" aria-label="Название схемы" data-i18n-aria="header.titleAria">
+  </div>
+
+  <div class="header-right">
+    <select id="langSelect" class="zoom-select lang-select" aria-label="Язык интерфейса" data-i18n-aria="header.langAria">
+      <option value="ru">RU</option>
+      <option value="en">EN</option>
+    </select>
+    <div class="zoom-select-wrap">
+      <select id="zoomSelect" class="zoom-select" aria-label="Масштаб, проценты" data-i18n-aria="header.zoomAria"></select>
+    </div>
+    <button class="icon-btn" id="btnZoomIn" title="Увеличить" data-i18n-title="header.zoomIn" aria-label="Увеличить масштаб" data-i18n-aria="header.zoomInAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
+    </button>
+    <button class="icon-btn" id="btnZoomOut" title="Уменьшить" data-i18n-title="header.zoomOut" aria-label="Уменьшить масштаб" data-i18n-aria="header.zoomOutAria">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M7.5 10.5h6"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="workspace">
+  <div class="canvas-wrap" id="canvasWrap">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Холст схемы алгоритма" data-i18n-aria="canvas.aria"></svg>
+  </div>
+
+  <aside class="side-panel" id="sidePanel" hidden>
+    <div class="side-panel-head">
+      <h2 id="panelTitle">Свойства</h2>
+      <button class="panel-close" id="panelClose" aria-label="Закрыть панель">✕</button>
+    </div>
+    <div class="side-panel-body" id="panelBody"></div>
+  </aside>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<dialog class="print-dialog" id="exportDialog" aria-labelledby="exportDialogTitle">
+  <form method="dialog">
+    <h2 id="exportDialogTitle" data-i18n="export.title">Экспорт схемы</h2>
+    <label class="print-field"><span data-i18n="export.format">Формат</span>
+      <select id="exportFormat">
+        <option value="json" selected data-i18n="export.format.json">JSON — схема для импорта в bs-creator</option>
+        <option value="svg" data-i18n="export.format.svg">SVG — векторное изображение</option>
+        <option value="png" data-i18n="export.format.png">PNG — растровое изображение</option>
+      </select>
+    </label>
+    <label class="print-field" id="exportScaleField"><span data-i18n="export.scale">Масштаб PNG</span>
+      <select id="exportScale">
+        <option value="1">1×</option>
+        <option value="2" selected>2×</option>
+        <option value="3">3×</option>
+        <option value="4">4×</option>
+      </select>
+    </label>
+    <label class="print-field" id="exportBgField"><span data-i18n="export.background">Фон</span>
+      <select id="exportBg">
+        <option value="#ffffff" selected data-i18n="export.bg.white">Белый</option>
+        <option value="transparent" data-i18n="export.bg.transparent">Прозрачный</option>
+      </select>
+    </label>
+    <p class="print-hint" data-i18n="export.hint">PNG рендерится из той же сцены, что и холст, с учётом масштаба.</p>
+    <div class="print-dialog-actions">
+      <button class="btn btn-ghost" id="exportCancel" type="button" data-i18n="print.cancel">Отмена</button>
+      <button class="btn btn-ghost" id="exportCopy" type="button" data-i18n="export.copyPng">Копировать PNG в буфер</button>
+      <button class="btn btn-primary" id="exportConfirm" type="button" data-i18n="export.confirm">Экспортировать</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="print-dialog" id="printDialog" aria-labelledby="printDialogTitle">
+  <form method="dialog">
+    <h2 id="printDialogTitle" data-i18n="print.title">Печать схемы</h2>
+    <label class="print-field"><span data-i18n="print.paper">Формат страницы</span>
+      <select id="printPaper">
+        <option value="A4" selected>A4</option>
+        <option value="A3">A3</option>
+        <option value="A5">A5</option>
+        <option value="Letter">Letter</option>
+      </select>
+    </label>
+    <label class="print-field"><span data-i18n="print.orientation">Ориентация</span>
+      <select id="printOrientation">
+        <option value="portrait" selected data-i18n="print.portrait">Книжная</option>
+        <option value="landscape" data-i18n="print.landscape">Альбомная</option>
+      </select>
+    </label>
+    <p class="print-hint" data-i18n="print.hint">Схема подгоняется по ширине. Перенос между страницами отмечается парными буквенными кружками.</p>
+    <div class="print-dialog-actions">
+      <button class="btn btn-ghost" id="printCancel" type="button" data-i18n="print.cancel">Отмена</button>
+      <button class="btn btn-primary" id="printConfirm" type="button" data-i18n="print.confirm">Печатать</button>
+    </div>
+  </form>
+</dialog>
+<div class="print-document" id="printDocument" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
