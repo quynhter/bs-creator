@@ -58,7 +58,7 @@ function buildLoop() {
     [
       node("tpl-start", "start"),
       node("tpl-body", "process", { title: t("template.loop.title"), description: t("template.loop.bodyDesc") }),
-      node("tpl-loop", "loop", { loopLabel: t("template.loop.label"), loopTarget: "tpl-body" }),
+      node("tpl-loop", "loop", { title: t("template.loop.name"), description: t("template.loop.blockDesc"), loopLabel: t("template.loop.label"), loopTarget: "tpl-body" }),
       node("tpl-end", "end"),
     ],
   );

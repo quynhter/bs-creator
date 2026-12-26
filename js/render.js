@@ -2,7 +2,7 @@
 // Чистое построение DOM из (doc, layout, состояние UI). Обработчики вешает interactions.js.
 
 import { getNode } from "./model.js";
-import { wrapLines } from "./layout.js";
+import { wrapLines, textWidth, blockTitleLines, blockDescLines, conditionLines, groupTitleWrapWidth } from "./layout.js";
 import { ICONS } from "./icons.js";
 import { t } from "./i18n.js";
 
@@ -150,7 +150,7 @@ function textsFor(doc, id, box) {
   }
 
   if (n.type === "condition") {
-    const lines = wrapLines(n.condition, 72, 12);
+    const lines = conditionLines(n);
     const startY = y + h / 2 - ((lines.length - 1) * 16) / 2 + 4;
     lines.forEach((line, i) => {
       out.push(textEl(line, { x: cx, y: startY + i * 16, "text-anchor": "middle", class: "node-text" }));
@@ -175,23 +175,30 @@ function textsFor(doc, id, box) {
 
   if (n.type === "group") {
     const groupTitle = n.title || t("render.groupDefault");
-    out.push(el("rect", { x: x + 6, y: y + 6, width: groupTitle.length * 9 + 12, height: 22, fill: "#fff" }));
-    out.push(textEl(groupTitle, { x: x + 12, y: y + 22, class: "group-title" }));
+    const lines = wrapLines(groupTitle, groupTitleWrapWidth(w), 15);
+    const maxLine = lines.reduce((m, line) => Math.max(m, textWidth(line, 15)), 0);
+    out.push(el("rect", { x: x + 6, y: y + 6, width: Math.ceil(maxLine) + 14, height: 22 + (lines.length - 1) * 18, rx: 4, fill: "#fff" }));
+    lines.forEach((line, i) => out.push(textEl(line, { x: x + 12, y: y + 22 + i * 18, class: "group-title" })));
     return out;
   }
 
-  // process / universal / loop
+  // process / universal / input / document / storage / loop
   const titleY = y + 28;
-  if (n.type === "universal" && n.icon) {
+  const titleLines = blockTitleLines(n, w);
+  const desc = blockDescLines(n, w);
+  const withIcon = n.type === "universal" && Boolean(n.icon);
+  if (withIcon) {
     if (n.icon === "question") out.push(questionIcon(16, x + 24, y + 14));
     else out.push(iconEl(n.icon, 16, x + 16, y + 14));
   }
-  if (n.title) {
-    out.push(textEl(n.title, { x: n.type === "universal" && n.icon ? x + 40 : cx, y: titleY, "text-anchor": n.type === "universal" && n.icon ? "start" : "middle", class: "node-title" }));
-  }
-  const desc = wrapLines(n.description, w - 40, 13);
+  const titleX = withIcon ? x + 40 : cx;
+  const titleAnchor = withIcon ? "start" : "middle";
+  titleLines.forEach((line, i) => {
+    out.push(textEl(line, { x: titleX, y: titleY + i * 18, "text-anchor": titleAnchor, class: "node-title" }));
+  });
+  const descY = titleY + Math.max(1, titleLines.length) * 18 + 2;
   desc.forEach((line, i) => {
-    out.push(textEl(line, { x: cx, y: titleY + 20 + i * 16, "text-anchor": "middle", class: "node-text" }));
+    out.push(textEl(line, { x: cx, y: descY + i * 16, "text-anchor": "middle", class: "node-text" }));
   });
   return out;
 }

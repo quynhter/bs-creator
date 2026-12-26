@@ -6,8 +6,9 @@ import { jumpEdges, edgeMeta, getNode, containerOf } from "./model.js";
 export const GAP = 72; // вертикальный зазор между элементами (под стрелку и «+»)
 export const BRANCH_GAP = 60; // горизонтальный зазор между колонками веток
 const GROUP_TITLE_H = 34;
-const GROUP_PAD = 26;
+export const GROUP_PAD = 26;
 const GROUP_MIN_W = 360;
+export const GROUP_TITLE_WRAP = 320;
 const MIN_BRANCH_W = 260;
 const BRANCH_SPLIT_DROP = 32;
 const BRANCH_TOP_GAP = 88;
@@ -19,6 +20,15 @@ const GAP_HALF = 36;
 
 // Приближённая ширина символа для переноса строк.
 const CHAR_W = 0.55;
+
+const TITLE_LINE_H = 18;
+const DESC_LINE_H = 17;
+const TEXT_GAP = 4;
+
+// Приближённая ширина строки в пикселях (для расчёта подложек и границ).
+export function textWidth(text, fontPx) {
+  return [...String(text || "")].length * fontPx * CHAR_W;
+}
 
 export function wrapLines(text, maxWidth, fontPx) {
   if (!text) return [];
@@ -42,6 +52,43 @@ export function wrapLines(text, maxWidth, fontPx) {
     if (line) lines.push(line);
   }
   return lines;
+}
+
+// Заголовок подложки переносится так, чтобы не заходить на центральную
+// вертикаль (там проходит стрелка, входящая в первый элемент подложки).
+export function groupTitleWrapWidth(groupWidth) {
+  return Math.max(110, Math.min(GROUP_TITLE_WRAP, Math.floor(groupWidth / 2 - 24)));
+}
+
+const BLOCK_TITLE_FONT = 14;
+const BLOCK_DESC_FONT = 13;
+
+// Доступная ширина текста внутри фигуры блока.
+function blockTextWidth(node, boxWidth) {
+  if (node.type === "input" || node.type === "document" || node.type === "storage") return boxWidth - 50;
+  if (node.type === "universal" && node.icon) return boxWidth - 58;
+  return boxWidth - 40;
+}
+
+export function blockTitleLines(node, boxWidth) {
+  if (!node.title) return [];
+  return wrapLines(node.title, blockTextWidth(node, boxWidth), BLOCK_TITLE_FONT);
+}
+
+export function blockDescLines(node, boxWidth) {
+  return wrapLines(node.description, blockTextWidth(node, boxWidth), BLOCK_DESC_FONT);
+}
+
+const CONDITION_WRAP = 140;
+
+export function conditionLines(node) {
+  return wrapLines(node.condition, CONDITION_WRAP, 12);
+}
+
+function blockTextHeight(node, boxWidth, minH, bottomPad) {
+  const titleRows = Math.max(1, blockTitleLines(node, boxWidth).length);
+  const descRows = blockDescLines(node, boxWidth).length;
+  return Math.max(minH, 28 + titleRows * TITLE_LINE_H + (descRows ? TEXT_GAP + descRows * DESC_LINE_H : 0) + bottomPad);
 }
 
 const f = (v) => Math.round(v * 10) / 10;
@@ -75,6 +122,10 @@ export function layout(doc) {
     const count = n.type === "condition" ? 2 : Math.max(1, Math.min(6, Math.trunc(Number(n.branches)) || 1));
     if (n.type !== "condition" && n.type !== "parallel") return [];
     return Array.from({ length: count }, (_, i) => n.branchItems?.[i] || []);
+  }
+
+  function groupTitleLines(n, groupWidth) {
+    return n.title ? wrapLines(n.title, groupTitleWrapWidth(groupWidth), 15) : [""];
   }
 
   function laneWidthsOf(items) {
@@ -120,20 +171,14 @@ export function layout(doc) {
         break;
       }
       case "process":
-      case "universal": {
-        const desc = wrapLines(n.description, 260 - 28, 13);
-        const h = Math.max(76, 14 + 20 + (desc.length ? 4 + desc.length * 17 : 0) + 14);
-        m = { w: 260, h };
+      case "universal":
+        m = { w: 260, h: blockTextHeight(n, 260, 76, 14) };
         break;
-      }
       case "input":
       case "document":
-      case "storage": {
-        const desc = wrapLines(n.description, 210, 13);
-        const h = Math.max(n.type === "storage" ? 116 : 104, 18 + 20 + (desc.length ? 4 + desc.length * 17 : 0) + 16);
-        m = { w: 260, h };
+      case "storage":
+        m = { w: 260, h: blockTextHeight(n, 260, n.type === "storage" ? 116 : 104, 16) };
         break;
-      }
       case "connector": {
         const lines = wrapLines(n.title, 76, 12);
         const size = Math.max(112, 28 + lines.length * 15);
@@ -146,16 +191,25 @@ export function layout(doc) {
         break;
       }
       case "condition": {
-        const lines = wrapLines(n.condition, 72, 12);
-        m = { w: 124, h: Math.max(90, 36 + lines.length * 15) };
+        const lines = conditionLines(n);
+        const maxW = lines.reduce((max, line) => Math.max(max, textWidth(line, 12)), 0);
+        // Ширина ромба растёт под текст, а высота — так, чтобы строки
+        // не выходили за наклонные грани (проверяем все строки).
+        const w = Math.max(124, Math.ceil(maxW * 1.7 + 20));
+        const rx = w / 2;
+        let ry = 45;
+        lines.forEach((line, i) => {
+          const hw = textWidth(line, 12) * 0.55;
+          const dy = 16 * (i - (lines.length - 1) / 2) - 1;
+          const ratio = hw / rx;
+          if (ratio < 0.9) ry = Math.max(ry, (Math.abs(dy) + 10) / (1 - ratio));
+        });
+        m = { w, h: Math.max(90, Math.ceil(2 * (ry + 2))) };
         break;
       }
-      case "loop": {
-        const desc = wrapLines(n.description, 240 - 40, 13);
-        const h = Math.max(90, 14 + 20 + (desc.length ? 4 + desc.length * 17 : 0) + 14);
-        m = { w: 240, h };
+      case "loop":
+        m = { w: 240, h: blockTextHeight(n, 240, 90, 14) };
         break;
-      }
       case "parallel":
         m = { w: 116, h: 76 };
         break;
@@ -168,9 +222,11 @@ export function layout(doc) {
         let maxW = 160;
         for (const cid of children) maxW = Math.max(maxW, flowWidth(cid));
         if (children.length) innerH = listHeight(children);
+        const w = Math.max(GROUP_MIN_W, maxW + GROUP_PAD * 2);
+        const titleBand = GROUP_TITLE_H + (groupTitleLines(n, w).length - 1) * TITLE_LINE_H;
         m = {
-          w: Math.max(GROUP_MIN_W, maxW + GROUP_PAD * 2),
-          h: GROUP_TITLE_H + GROUP_PAD + innerH + GROUP_PAD,
+          w,
+          h: titleBand + GROUP_PAD + innerH + GROUP_PAD,
         };
         break;
       }
@@ -182,42 +238,64 @@ export function layout(doc) {
     return m;
   }
 
+  const isBranchBlock = (n) => n.type === "parallel" || n.type === "condition";
+
+  // Зазор после элемента до следующего в списке: у ветвящихся блоков он
+  // больше, чтобы уместить линию слияния веток.
+  function tailGap(id) {
+    return isBranchBlock(getNode(doc, id)) ? BRANCH_MERGE_GAP : GAP;
+  }
+
+  // Высота «потока» элемента: сам блок и (для ветвлений) его ветки,
+  // без зазора до следующего элемента.
   const activeFlowHeight = new Set();
   function flowHeight(id) {
     if (activeFlowHeight.has(id)) return 0;
     const n = getNode(doc, id);
-    if (n.type !== "parallel" && n.type !== "condition") return measure(id).h;
+    if (!isBranchBlock(n)) return measure(id).h;
     activeFlowHeight.add(id);
     const branches = branchItemsOf(n);
     const longest = branches.reduce((h, items) => Math.max(h, listHeight(items)), 0);
     activeFlowHeight.delete(id);
-    return measure(id).h + BRANCH_TOP_GAP + longest + BRANCH_MERGE_GAP - GAP;
+    return measure(id).h + BRANCH_TOP_GAP + longest;
   }
 
+  // Высота списка от верха первого элемента до низа последнего.
   function listHeight(ids) {
-    if (!ids.length) return 0;
-    return ids.reduce((sum, id) => sum + flowHeight(id), 0) + GAP * (ids.length - 1);
+    let sum = 0;
+    for (let i = 0; i < ids.length; i += 1) {
+      sum += flowHeight(ids[i]);
+      if (i + 1 < ids.length) sum += tailGap(ids[i]);
+    }
+    return sum;
   }
 
   const activeLists = new Set();
-  const placeList = (containerId, ids, y0, offsetX = 0) => {
-    if (activeLists.has(containerId)) return { endY: y0 - GAP };
+  // afterTarget — куда ведёт поток после последнего элемента списка
+  // (например, элемент после подложки для её последнего ребёнка).
+  const placeList = (containerId, ids, y0, offsetX = 0, afterTarget = null) => {
+    if (activeLists.has(containerId)) return { endY: y0 };
     activeLists.add(containerId);
     let y = y0;
+    let lastBottom = y0;
     for (let itemIndex = 0; itemIndex < ids.length; itemIndex += 1) {
       const id = ids[itemIndex];
       if (placed.has(id)) continue;
       const m = measure(id);
       const n = getNode(doc, id);
+      const nextInList = nextFlowTarget(doc, ids, itemIndex + 1);
+      const defaultTarget = nextInList || afterTarget;
       if (n.type === "group") {
         placed.set(id, { x: offsetX - m.w / 2, y, w: m.w, h: m.h });
-        const innerTop = y + GROUP_TITLE_H;
-        placeList(id, n.children || [], innerTop, offsetX);
+        const titleBand = GROUP_TITLE_H + (groupTitleLines(n, m.w).length - 1) * TITLE_LINE_H;
+        const innerTop = y + titleBand + GROUP_PAD;
+        placeList(id, n.children || [], innerTop, offsetX, defaultTarget);
         containers.push({ id, items: [...(n.children || [])], y, h: m.h });
-        y += flowHeight(id) + GAP;
+        lastBottom = y + flowHeight(id);
+        y = lastBottom + tailGap(id);
       } else {
         placed.set(id, { x: offsetX - m.w / 2, y, w: m.w, h: m.h });
-        if (n.type === "parallel" || n.type === "condition") {
+        if (isBranchBlock(n)) {
           const branchItems = branchItemsOf(n);
           const laneWidths = laneWidthsOf(branchItems);
           const totalW = laneWidths.reduce((sum, item) => sum + item, 0) + BRANCH_GAP * (laneWidths.length - 1);
@@ -228,22 +306,17 @@ export function layout(doc) {
             return center;
           });
           const branchTop = y + m.h + BRANCH_TOP_GAP;
-          let longest = 0;
           branchItems.forEach((items, i) => {
             const lane = lanes[i];
             const h = listHeight(items);
-            longest = Math.max(longest, h);
             const branchId = `branch|${id}|${i}`;
             const halfWidth = laneWidths[i] / 2 + BRANCH_GAP / 2;
             if (items.length) {
-              const start = branchTop;
-              const finish = placeList(branchId, items, start, lane).endY;
-              containers.push({ id: branchId, items: [...items], y: start, h, lane, halfWidth });
-              longest = Math.max(longest, finish - start);
+              placeList(branchId, items, branchTop, lane);
+              containers.push({ id: branchId, items: [...items], y: branchTop, h, lane, halfWidth });
             } else {
               containers.push({ id: branchId, items: [], y: branchTop, h: 0, lane, halfWidth });
             }
-            const defaultTarget = nextFlowTarget(doc, ids, itemIndex + 1);
             const hasOwnEnd = items.some((branchItemId) => doc.nodes[branchItemId]?.branchTerminal);
             branchJoins.push({
               kind: n.type,
@@ -260,14 +333,16 @@ export function layout(doc) {
               label: n.type === "condition" ? (i === 0 ? n.trueLabel : n.falseLabel) : "",
             });
           });
-          y += m.h + BRANCH_TOP_GAP + longest + BRANCH_MERGE_GAP;
+          lastBottom = y + flowHeight(id);
+          y = lastBottom + tailGap(id);
         } else {
-          y += m.h + GAP;
+          lastBottom = y + m.h;
+          y = lastBottom + tailGap(id);
         }
       }
     }
     activeLists.delete(containerId);
-    return { endY: y - GAP };
+    return { endY: lastBottom };
   };
 
   const top = placeList("top", doc.chain, 0);
@@ -328,6 +403,15 @@ export function layout(doc) {
     track(box.x, box.y);
     track(box.x + box.w, box.y + box.h);
   }
+  // Описания «Начала»/«Конца» рисуются справа от круга — учитываем их в границах.
+  for (const [id, box] of placed.entries()) {
+    const n = doc.nodes[id];
+    if ((n.type === "start" || n.type === "end") && n.description) {
+      const lines = wrapLines(n.description, 240, 13);
+      const maxW = lines.reduce((m, line) => Math.max(m, textWidth(line, 13)), 0);
+      track(box.x + box.w + 16 + maxW, box.y);
+    }
+  }
 
   for (let i = 0; i + 1 < flow.length; i += 1) {
     const from = flow[i];
@@ -373,7 +457,10 @@ export function layout(doc) {
   const shapeTop = (box, n) => box.y + (isCircleNode(n) ? 26 : 0);
   const shapeBottom = (box, n) => box.y + (isCircleNode(n) ? 116 : box.h);
   const shapeSideY = (box, n) => box.y + (isCircleNode(n) ? 71 : box.h / 2);
-  const pathString = (pts) => pts.map((p, i) => `${i === 0 ? "M" : "L"} ${f(p[0])} ${f(p[1])}`).join(" ");
+  const pathString = (pts) => {
+    const cleaned = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);
+    return cleaned.map((p, i) => `${i === 0 ? "M" : "L"} ${f(p[0])} ${f(p[1])}`).join(" ");
+  };
 
   function containerAncestors(id) {
     const out = new Set();
@@ -402,10 +489,11 @@ export function layout(doc) {
     return set;
   }
 
-  function verticalClear(x, y1, y2) {
+  function verticalClear(x, y1, y2, ignore = null) {
     const lo = Math.min(y1, y2);
     const hi = Math.max(y1, y2);
-    return !placedEntries.some(([, box]) => {
+    return !placedEntries.some(([id, box]) => {
+      if (ignore && ignore.has(id)) return false;
       if (x < box.x - LANE_MARGIN || x > box.x + box.w + LANE_MARGIN) return false;
       if (hi - lo < 0.5) return lo > box.y && lo < box.y + box.h;
       return lo < box.y + box.h && hi > box.y;
@@ -480,7 +568,7 @@ export function layout(doc) {
         for (const build of variants) {
           const built = build(laneX, side, sign);
           if (!built) continue;
-          if (!verticalClear(laneX, built.lo, built.hi)) continue;
+          if (!verticalClear(laneX, built.lo, built.hi, ignore)) continue;
           if (!pathClear(built.pts, ignore)) continue;
           usedLanes.add(laneX);
           return { laneX, side, sign, pts: built.pts };
@@ -503,20 +591,24 @@ export function layout(doc) {
     return { laneX, side, sign, pts: built.pts, fallback: true };
   }
 
+  // Возврат цикла к самому себе: петля уходит вбок от блока, обходит
+  // основную нисходящую стрелку и входит в нижнюю грань сбоку от неё.
   function routeSelfLoop(id, label) {
     const a = placed.get(id);
     const shapeBottomY = a.y + a.h;
     const centerX = a.x + a.w / 2;
-    const offset = Math.min(44, a.w * 0.25);
-    const xOut = centerX + offset;
-    const xIn = centerX - offset;
-    const bottomY = shapeBottomY + 44;
-    const pts = [[xOut, shapeBottomY], [xOut, bottomY], [xIn, bottomY], [xIn, shapeBottomY]];
+    const sideX = a.x + a.w;
+    const midY = a.y + a.h / 2;
+    const laneX = sideX + 26;
+    const returnY = shapeBottomY + 26;
+    const xIn = Math.min(a.x + a.w - 34, centerX + Math.min(56, a.w * 0.24));
+    const pts = [[sideX, midY], [laneX, midY], [laneX, returnY], [xIn, returnY], [xIn, shapeBottomY]];
     return {
       pts,
+      laneX,
       path: pathString(pts),
-      labelX: centerX,
-      labelY: bottomY - 6,
+      labelX: (xIn + laneX) / 2,
+      labelY: returnY - 7,
       labelAnchor: "middle",
       label: label || "",
     };
@@ -708,6 +800,7 @@ export function layout(doc) {
     if (!a) continue;
     if (j.to === j.from) {
       const r = routeSelfLoop(j.from, j.label);
+      if (r.laneX != null) usedLanes.add(r.laneX);
       trackPoints(r.pts);
       edges.jump.push({
         id: `j-${j.from}-loop`,

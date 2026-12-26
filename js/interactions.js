@@ -1,6 +1,6 @@
 // interactions.js — поведение холста: масштаб, панорама, перетаскивание, выбор.
 
-import { GAP } from "./layout.js";
+import { GAP, GROUP_PAD } from "./layout.js";
 import { nodeGroup } from "./render.js";
 import { containerOf } from "./model.js";
 import { t } from "./i18n.js";
@@ -133,11 +133,12 @@ export function createInteractions({ svg, getState, actions }) {
         if (hasEnd && index > endIndex) return;
         zones.push({ key: `${c.id}:${index}`, container: c.id, index, y, x: c.lane || 0 });
       };
+      const isGroup = doc.nodes[c.id]?.type === "group";
       if (!items.length) {
-        addZone(0, c.y + GAP / 2);
+        addZone(0, isGroup ? c.y + c.h - GROUP_PAD / 2 : c.y + GAP / 2);
         continue;
       }
-      addZone(0, (first ? first.y : c.y) - GAP / 2);
+      addZone(0, isGroup ? first.y - GROUP_PAD / 2 : (first ? first.y : c.y) - GAP / 2);
       for (let i = 0; i + 1 < items.length; i += 1) {
         const sourceType = doc.nodes[items[i]]?.type;
         const a = layout.placed.get(items[i]);
@@ -149,7 +150,8 @@ export function createInteractions({ svg, getState, actions }) {
       const lastNode = doc.nodes[items.at(-1)];
       const terminalEdge = layout.edges.main.find((edge) => edge.kind === "branch-merge" && edge.from === lastNode?.id);
       if (!lastNode?.branchTerminal && (lastNode?.type !== "condition" && lastNode?.type !== "parallel" || terminalEdge)) {
-        addZone(items.length, (last ? last.y + last.h : c.y) + GAP / 2);
+        // В подложке нижняя зона — в её нижнем отступе (после веток, если они там есть).
+        addZone(items.length, isGroup ? c.y + c.h - GROUP_PAD / 2 : (last ? last.y + last.h : c.y) + GAP / 2);
       }
     }
     return zones;

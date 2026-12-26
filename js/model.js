@@ -421,6 +421,40 @@ export function duplicateNode(doc, id, container, index) {
   return cloneId;
 }
 
+// Удалить элементы, недостижимые из цепочки (например, после уменьшения
+// числа веток параллельного блока), и подчистить ссылки на них.
+function pruneUnreachable(doc) {
+  const reachable = new Set();
+  const queue = [];
+  const add = (id) => {
+    if (typeof id === "string" && doc.nodes[id] && !reachable.has(id)) {
+      reachable.add(id);
+      queue.push(id);
+    }
+  };
+  for (const id of doc.chain) add(id);
+  for (let i = 0; i < queue.length; i += 1) {
+    const node = doc.nodes[queue[i]];
+    if (node.type === "group") (node.children || []).forEach(add);
+    else if (node.type === "parallel" || node.type === "condition") {
+      (node.branchItems || []).forEach((items) => items.forEach(add));
+    }
+  }
+  for (const id of Object.keys(doc.nodes)) {
+    if (!reachable.has(id)) delete doc.nodes[id];
+  }
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type === "condition" && node.falseTarget && !doc.nodes[node.falseTarget]) node.falseTarget = null;
+    if (node.type === "loop" && node.loopTarget && !doc.nodes[node.loopTarget]) node.loopTarget = null;
+  }
+  if (doc.edgeProps) {
+    for (const key of Object.keys(doc.edgeProps)) {
+      const [from, to] = key.split("→");
+      if (!doc.nodes[from] || !doc.nodes[to]) delete doc.edgeProps[key];
+    }
+  }
+}
+
 export function setProp(doc, id, patch) {
   touch(doc);
   const n = getNode(doc, id);
@@ -433,7 +467,9 @@ export function setProp(doc, id, patch) {
     const count = Math.max(1, Math.min(6, Math.trunc(Number(n.branches)) || 2));
     n.branches = count;
     const items = n.branchItems || [];
-    n.branchItems = Array.from({ length: Math.max(count, items.length) }, (_, i) => items[i] || []);
+    n.branchItems = Array.from({ length: count }, (_, i) => items[i] || []);
+    // Ветки сверх нового числа не должны оставаться скрытыми в документе.
+    pruneUnreachable(doc);
   }
   if (n.type === "condition") {
     n.branches = 2;
